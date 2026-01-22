@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lucky Spin Wheel</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;700;900&display=swap');
+
+        /* إعدادات لتناسب إطار Wix */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden; /* لمنع ظهور أشرطة التمرير */
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            /* جعل الخلفية شفافة لكي تظهر خلفية موقع Wix */
+            /* إذا كنت تريد الخلفية البنفسجية، ألغِ التعليق عن السطر التالي */
+            background: radial-gradient(circle, #2c0b4a 0%, #130f40 100%); 
+            /* background-color: transparent; */ 
+            
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            color: #fff;
+        }
+
+        .main-container {
+            position: relative;
+            text-align: center;
+            /* تصغير الحجم قليلاً ليناسب شاشات الجوال في Wix */
+            transform: scale(0.9); 
+        }
+
+        .wheel-container {
+            position: relative;
+            width: 350px; /* تصغير طفيف */
+            height: 350px;
+            margin-bottom: 20px;
+            filter: drop-shadow(0 0 15px rgba(190, 46, 221, 0.4));
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            transition: transform 5s cubic-bezier(0.25, 0.1, 0.25, 1);
+            border-radius: 50%;
+            box-shadow: 0 0 25px rgba(0,0,0,0.8);
+            border: 6px solid #fff;
+        }
+
+        #arrow {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 40px solid #ff007f; 
+            z-index: 10;
+        }
+
+        #spin-btn {
+            padding: 12px 40px;
+            font-size: 1.3rem;
+            background: linear-gradient(45deg, #8e44ad, #be2edd);
+            color: #fff;
+            border: 2px solid #fff;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: 900;
+            letter-spacing: 1px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.4);
+            text-transform: uppercase;
+            outline: none;
+        }
+
+        #spin-btn:disabled {
+            background: #4b4b4b;
+            border-color: #666;
+            cursor: not-allowed;
+        }
+
+        .timer-msg {
+            margin-top: 10px;
+            color: #ff4757;
+            font-weight: bold;
+            font-size: 0.8rem;
+        }
+
+        /* Modal Styles */
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 9999; 
+            left: 0;
+            top: 0;
+            width: 100%; 
+            height: 100%; 
+            background-color: rgba(20, 10, 40, 0.95);
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background-color: #fff;
+            color: #333;
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+            width: 90%;
+            max-width: 350px;
+            position: relative;
+            box-shadow: 0 0 30px rgba(142, 68, 173, 0.5);
+            border: 2px solid #8e44ad;
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 5px;
+            right: 15px;
+            font-size: 25px;
+            cursor: pointer;
+            color: #888;
+        }
+
+        .coupon-box {
+            background: #f3e5f5;
+            padding: 10px;
+            margin: 15px 0;
+            font-family: monospace;
+            font-size: 1.4rem;
+            font-weight: bold;
+            border: 2px dashed #8e44ad;
+            color: #8e44ad;
+            border-radius: 5px;
+            word-break: break-all;
+        }
+
+        .redirect-msg {
+            font-size: 0.8rem;
+            color: #25D366;
+            margin-top: 10px;
+            font-weight: bold;
+            animation: blink 1s infinite;
+        }
+        @keyframes blink { 50% { opacity: 0.5; } }
+
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+        <div class="wheel-container">
+            <div id="arrow"></div>
+            <canvas id="wheelCanvas" width="500" height="500"></canvas>
+        </div>
+        <button id="spin-btn">SPIN NOW</button>
+        <div id="timer-display" class="timer-msg"></div>
+    </div>
+
+    <div id="resultModal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn">&times;</span>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        const ownerPhoneNumber = "9647822300666"; // عدل رقمك هنا
+        // ==========================================
+
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spin-btn');
+        const timerDisplay = document.getElementById('timer-display');
+        const modal = document.getElementById('resultModal');
+        const modalBody = document.getElementById('modalBody');
+        const closeBtn = document.querySelector('.close-btn');
+
+        const sectors = [
+            { label: "10% OFF",   color: "#f1c40f", type: "win", value: "10" },
+            { label: "Try Again", color: "#8e44ad", type: "lose" },
+            { label: "1% OFF",    color: "#f39c12", type: "win", value: "1" },
+            { label: "Try Again", color: "#9b59b6", type: "lose" },
+            { label: "5% OFF",    color: "#f1c40f", type: "win", value: "5" },
+            { label: "Try Again", color: "#8e44ad", type: "lose" },
+            { label: "Try Again", color: "#9b59b6", type: "lose" },
+            { label: "Try Again", color: "#8e44ad", type: "lose" }
+        ];
+
+        const tot = sectors.length;
+        const arc = (2 * Math.PI) / tot;
+        let startAngle = 0;
+        let currentRotation = 0;
+        const COOLDOWN_TIME = 24 * 60 * 60 * 1000;
+
+        // Wix Storage Safe Check
+        function getStorage(key) {
+            try { return localStorage.getItem(key); } catch(e) { return null; }
+        }
+        function setStorage(key, value) {
+            try { localStorage.setItem(key, value); } catch(e) {}
+        }
+        function removeStorage(key) {
+            try { localStorage.removeItem(key); } catch(e) {}
+        }
+
+        function checkAvailability() {
+            const lastSpin = getStorage('lastSpinTime');
+            if (lastSpin) {
+                const timePassed = Date.now() - parseInt(lastSpin);
+                if (timePassed < COOLDOWN_TIME) {
+                    const timeLeft = COOLDOWN_TIME - timePassed;
+                    disableSpin(timeLeft);
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function disableSpin(timeLeft) {
+            spinBtn.disabled = true;
+            updateTimer(timeLeft);
+            const interval = setInterval(() => {
+                timeLeft -= 1000;
+                if (timeLeft <= 0) {
+                    clearInterval(interval);
+                    spinBtn.disabled = false;
+                    spinBtn.textContent = "SPIN NOW";
+                    timerDisplay.textContent = "";
+                    removeStorage('lastSpinTime');
+                } else {
+                    updateTimer(timeLeft);
+                }
+            }, 1000);
+        }
+
+        function updateTimer(ms) {
+            const hours = Math.floor((ms / (1000 * 60 * 60)) % 24);
+            const minutes = Math.floor((ms / (1000 * 60)) % 60);
+            spinBtn.textContent = `WAIT: ${hours}h ${minutes}m`;
+        }
+
+        function drawWheel() {
+            sectors.forEach((sector, i) => {
+                const angle = startAngle + i * arc;
+                ctx.beginPath();
+                ctx.fillStyle = sector.color;
+                ctx.moveTo(250, 250);
+                ctx.arc(250, 250, 250, angle, angle + arc);
+                ctx.lineTo(250, 250);
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#fff"; 
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(250 + Math.cos(angle + arc / 2) * 160, 250 + Math.sin(angle + arc / 2) * 160);
+                ctx.rotate(angle + arc / 2 + Math.PI / 2);
+                ctx.fillStyle = "#fff";
+                ctx.font = "bold 28px Poppins";
+                ctx.shadowColor = "rgba(0,0,0,0.6)";
+                ctx.shadowBlur = 5;
+                ctx.fillText(sector.label, -ctx.measureText(sector.label).width / 2, 0);
+                ctx.restore();
+            });
+        }
+
+        function generateCode(discountValue) {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let suffix = '';
+            for (let i = 0; i < 4; i++) {
+                suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return `SAVE${discountValue}-${suffix}`;
+        }
+
+        function spin() {
+            if (!checkAvailability()) return;
+
+            spinBtn.disabled = true;
+            modal.style.display = "none";
+            setStorage('lastSpinTime', Date.now());
+
+            const winningIndex = Math.floor(Math.random() * tot);
+            const sectorDegree = 360 / tot;
+            const rotateAmount = 3600 + (360 - (winningIndex * sectorDegree)) - 90; 
+            const randomOffset = Math.floor(Math.random() * (sectorDegree - 10)) + 5; 
+
+            currentRotation += rotateAmount + randomOffset;
+            canvas.style.transform = `rotate(${currentRotation}deg)`;
+
+            setTimeout(() => {
+                showResult(sectors[winningIndex]);
+                checkAvailability(); 
+            }, 5000);
+        }
+
+        function showResult(sector) {
+            modal.style.display = "flex";
+            
+            if (sector.type === 'win') {
+                const code = generateCode(sector.value);
+                const whatsappMsg = `Hello, I won a ${sector.label} discount! Code: ${code}`;
+                const whatsappUrl = `https://wa.me/${ownerPhoneNumber}?text=${encodeURIComponent(whatsappMsg)}`;
+
+                modalBody.innerHTML = `
+                    <h2 class="win-title" style="margin:0; font-size:1.5rem">CONGRATULATIONS!</h2>
+                    <p style="margin:5px 0">You won <b style="color:#f39c12">${sector.label}</b></p>
+                    <div class="coupon-box">${code}</div>
+                    <div class="redirect-msg">Opening WhatsApp...</div>
+                `;
+
+                setTimeout(() => {
+                    // فتح في نافذة جديدة لضمان العمل على Wix
+                    window.open(whatsappUrl, '_blank');
+                }, 2000); 
+
+            } else {
+                modalBody.innerHTML = `
+                    <h2 class="lose-title" style="margin:0; font-size:1.5rem">HARD LUCK!</h2>
+                    <p>Try again in 24 hours!</p>
+                `;
+            }
+        }
+
+        closeBtn.onclick = () => modal.style.display = "none";
+        // التعامل مع اللمس للأجهزة المحمولة
+        spinBtn.addEventListener('click', spin);
+        spinBtn.addEventListener('touchend', function(e) {
+            e.preventDefault(); // منع النقر المزدوج
+            spin();
+        });
+        
+        drawWheel();
+        checkAvailability();
+
+    </script>
+</body>
+</html>
